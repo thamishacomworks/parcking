@@ -1,0 +1,33 @@
+//camera.js  人数カウント
+const aoa =
+require("../../core/aoaCounter")
+
+if(req.url === "/api/camera/aoa/1"){
+
+ const result =
+ await aoa.getCount(1)
+
+ res.end(JSON.stringify(result))
+
+}
+
+const ptz =
+require("../../core/ptzControl")
+
+if(req.url.startsWith("/api/ptz/")){
+
+ const parts =
+ req.url.split("/")
+
+ const id =
+ Number(parts[3])
+
+ const cmd =
+ parts[4]
+
+ await ptz.move(id,cmd)
+
+ res.writeHead(200)
+ res.end("OK")
+ return
+}

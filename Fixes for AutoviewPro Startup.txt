@@ -1,0 +1,55 @@
+Fixes for AutoviewPro Startup
+Changes Made
+Fixed 
+package.json
+ for Electron Startup
+
+The root 
+package.json
+ did not define how to start the Electron backend.
+Added "main": "server/main.cjs" and "start": "electron ." to fix the Missing script: "start" error.
+Fixed "runTimelapse is not a function" Error
+
+In 
+core/timelapse.js
+, an early return statement at the top level prevented module.exports from assigning correctly.
+Removed the top-level return and combined the export statements so that 
+runTimelapse
+ is successfully exported to 
+server/main.cjs
+.
+Fixed "fps is not defined" Error in 
+runTimelapse
+
+Inside the try-catch block of 
+runTimelapse
+, the code was mistakenly attempting to build a timelapse video (using variables like fps and speed which were not defined), rather than capturing an image.
+Restored the correct, original ffmpeg logic designed for capturing single frames via RTSP.
+Fixed Camera Map Location Saving Bug
+
+In 
+CameraSettingsView.vue
+, the 
+openMap
+ function was modified to properly capture the specific camera being edited rather than defaulting to empty coordinates.
+Updated the 
+onMapSelect
+ function so clicking on the map assigns the selected lat/lng to the actively edited camera row, rather than inadvertently filling out the "Add Camera" form at the bottom of the page.
+Added a 
+closeMap
+ handler to reset the map state upon closing.
+Improved Japanese Address Geocoding with GSI API
+
+Implemented a smarter address normalization function to cleanly strip unhyphenated 7-digit Japanese postal codes (like 3300052) from user inputs.
+Replaced Mapbox with the Kokudo Chiriin (GSI) API (msearch.gsi.go.jp) as the primary geocoder in both the 
+MapPopup.vue
+ component and the 
+main.cjs
+ backend endpoint. This provides pinpoint accuracy for specific Japanese addresses like 埼玉県さいたま市浦和区本太2-9-24.
+Mapbox is maintained purely as a fallback mechanism.
+Validation Results
+Frontend Compilation: Realized that Vue changes do not automatically reflect in Electron because Electron points to the static 
+uiapp/dist/index.html
+ build. Performed npm run build inside uiapp/ to successfully compile all the map and geocoding implementations into the live app.
+Automated Verification: Ran npm start in the terminal to observe the Electron lifecycle.
+Results: The backend boots up cleanly. === TIMELAPSE CHECK === runs successfully without any ERR: 1 runTimelapse is not a function or SHOT: 1SE FAIL: 1 fps is not defined messages. The application now runs continuously as intended!

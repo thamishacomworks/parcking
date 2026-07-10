@@ -1,0 +1,394 @@
+// core/peopleCount.js
+const fs = require("fs")
+const path = require("path")
+const { spawn } = require("child_process")
+const running = {}
+const latestFrames = {}
+const counts = {}
+global.peopleCounts = global.peopleCounts || {}
+const lastCounts = {}
+
+function loadCountsFromFiles() {
+  const dir = path.join(process.cwd(), "data", "people")
+  if (!fs.existsSync(dir)) return {}
+
+  const result = {}
+  for (const fileName of fs.readdirSync(dir)) {
+    if (!/^cam_\d+\.json$/.test(fileName)) continue
+
+    try {
+      const data = JSON.parse(fs.readFileSync(path.join(dir, fileName), "utf8"))
+      if (data && data.camera_id != null && data.count != null) {
+        result[String(data.camera_id)] = data.count
+      }
+    } catch (err) {
+      console.log("peopleCount loadCountsFromFiles error", fileName, err.message)
+    }
+  }
+
+  return result
+}
+
+function getCounts() {
+  if (Object.keys(counts).length > 0) {
+    return counts
+  }
+  return loadCountsFromFiles()
+}
+
+function getPythonExecutable() {
+  const venvPath = path.join(process.cwd(), ".venv")
+  const execName = process.platform === "win32" ? "python.exe" : "python3"
+  const expectedPath = path.join(
+    venvPath,
+    process.platform === "win32" ? "Scripts" : "bin",
+    execName
+  )
+
+  if (fs.existsSync(expectedPath)) {
+    return expectedPath
+  }
+
+  const fallback = process.platform === "win32" ? "python" : "python3"
+  return fallback
+}
+
+function findLatestImageInTimelapseFolder(folderName) {
+  const folderPath = path.join(process.cwd(), "data", "timelapse", folderName)
+  if (!fs.existsSync(folderPath)) {
+    return null
+  }
+
+  try {
+    const files = fs.readdirSync(folderPath)
+      .filter(f => f.endsWith('.jpg'))
+      .map(f => {
+        const filePath = path.join(folderPath, f)
+        const stat = fs.statSync(filePath)
+        return { path: filePath, mtime: stat.mtime }
+      })
+      .sort((a, b) => b.mtime - a.mtime)
+
+    return files.length > 0 ? files[0].path : null
+  } catch (err) {
+    console.log("findLatestImageInTimelapseFolder error", folderName, err.message)
+    return null
+  }
+}
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true })
+}
+
+function captureFrame(rtspUrl, outputFile) {
+  return new Promise((resolve, reject) => {
+
+    const ff = spawn("ffmpeg", [
+      "-y",
+      "-rtsp_transport", "tcp",
+      "-stimeout", "5000000",
+
+      "-i", rtspUrl,
+
+      "-vf", "scale=640:-1",
+
+      "-frames:v", "1",
+      "-q:v", "2",
+
+      outputFile
+    ])
+
+    let errText = ""
+
+    ff.stderr.on("data", d => {
+      errText += d.toString()
+    })
+
+    // 🔥 ここ追加（重要）
+    const killTimer = setTimeout(() => {
+      console.log("⚠ ffmpeg 強制終了")
+      ff.kill("SIGKILL")
+    }, 7000)
+
+    ff.on("close", code => {
+      clearTimeout(killTimer)
+
+      if (code === 0) resolve(outputFile)
+      else reject(new Error(`ffmpeg failed: ${errText}`))
+    })
+  })
+}
+
+/*
+function captureFrame(rtspUrl, outputFile) {
+  return new Promise((resolve, reject) => {
+
+    const ff = spawn("ffmpeg", [
+      "-y",
+
+      "-rtsp_transport", "tcp",
+      "-stimeout", "5000000",   // ←追加（5秒）
+      "-fflags", "nobuffer",
+      "-flags", "low_delay",
+      "-analyzeduration", "1000000",
+      "-probesize", "1000000",
+
+      "-i", rtspUrl,
+
+      "-vf", "scale=640:-1",
+
+      "-frames:v", "1", 
+      "-q:v", "2",
+
+      outputFile
+    ])
+
+    let errText = ""
+
+    ff.stderr.on("data", d => {
+      errText += d.toString()
+    })
+
+    ff.on("close", code => {
+      if (code === 0) resolve(outputFile)
+      else reject(new Error(`ffmpeg failed: ${errText}`))
+    })
+  })
+}
+*/
+function extractJsonObject(text) {
+  const matches = [...text.matchAll(/\{[\s\S]*?\}/g)]
+  if (!matches.length) return null
+  return matches[matches.length - 1][0]
+}
+
+function detectPeople(imagePath) {
+  return new Promise((resolve, reject) => {
+    const pythonExec = getPythonExecutable()
+    console.log("🐍 running yolo_detect with", pythonExec, imagePath)
+
+    const py = spawn(pythonExec, [path.join(__dirname, "yolo_detect.py"), imagePath])
+    let out = ""
+    let err = ""
+
+    py.stdout.on("data", d => {
+      out += d.toString()
+    })
+
+    py.stderr.on("data", d => {
+      err += d.toString()
+    })
+
+    py.on("close", code => {
+      if (code !== 0) {
+        return reject(new Error(`python failed: ${err || out || `exit code ${code}`}`))
+      }
+
+      const jsonText = extractJsonObject(out) || extractJsonObject(err)
+      if (!jsonText) {
+        return reject(new Error(`no json output from python: ${out.trim() || err.trim()}`))
+      }
+
+      try {
+        const parsed = JSON.parse(jsonText)
+        if (!parsed.ok) {
+          return reject(new Error(parsed.error || "unknown detect error"))
+        }
+        resolve(parsed.count)
+      } catch (e) {
+        reject(new Error(`invalid json from python: ${jsonText}`))
+      }
+    })
+  })
+}
+
+async function runOneCamera(cam) {
+  if (running[cam.id]) return
+  running[cam.id] = true
+
+  try {
+    console.log("🎯 CAMERA ID =", cam.id)
+    console.log("📁 TIMELAPSE FOLDER =", cam.tl_folder_name)
+
+    const imagePath = findLatestImageInTimelapseFolder(cam.tl_folder_name || `cam${cam.id}`)
+
+    if (!imagePath) {
+      console.log("❌ NO IMAGE FOUND for camera", cam.id, "in folder", cam.tl_folder_name)
+      return
+    }
+
+    if (!fs.existsSync(imagePath)) {
+      console.log("❌ IMAGE DOES NOT EXIST", imagePath)
+      return
+    }
+
+    console.log("🖼️ IMAGE PATH =", imagePath)
+
+    console.log("🧠 DETECT PEOPLE", cam.id, imagePath)
+    const count = await detectPeople(imagePath)
+
+    const id = String(cam.id)
+
+    counts[id] = count
+    global.peopleCounts[id] = count
+
+    saveIfChanged(id, count)
+
+    console.log("✅ YOLO COUNT", cam.id, count)
+
+  } catch (e) {
+    console.log("❌ peopleCount error", cam.id, e.message)
+  } finally {
+    running[cam.id] = false
+  }
+}
+
+/*
+async function runOneCamera(cam) {
+  if (running[cam.id]) return
+  running[cam.id] = true
+
+  try {
+    const tmpDir = path.join(process.cwd(), "data", "people")
+    ensureDir(tmpDir)
+
+    const frameFile = path.join(tmpDir, `cam_${cam.id}.jpg`)
+    latestFrames[cam.id] = frameFile
+
+    await captureFrame(cam.rtsp_url, frameFile)
+
+    const count = await detectPeople(frameFile)
+
+    const id = String(cam.id)
+
+    counts[id] = count
+    global.peopleCounts[id] = count
+
+    saveIfChanged(id, count)   // ←ここ追加
+
+    console.log("✅ YOLO COUNT", cam.id, count)
+
+  } catch (e) {
+    console.log("❌ peopleCount error", cam.id, e.message)
+  } finally {
+    running[cam.id] = false
+  }
+}
+*/
+function appendCsv(camId, count) {
+  const file = path.join(process.cwd(), "data/people/log.csv")
+
+  const line = `${Date.now()},${camId},${count}\n`
+
+  fs.appendFileSync(file, line)
+}
+
+function saveIfChanged(camId, count) {
+
+  if (lastCounts[camId] === count) return
+
+  lastCounts[camId] = count
+
+  appendCsv(camId, count)
+
+  // 🔥 JSON save
+  const file = path.join(process.cwd(), "data/people", `cam_${camId}.json`)
+
+  fs.writeFileSync(file, JSON.stringify({
+    camera_id: camId,
+    count: count,
+    time: Date.now()
+  }, null, 2))
+}
+function startYoloCount(cameras) {
+  console.log("🔥 startYoloCount")
+  console.log("cameras =", cameras)
+
+  let loopRunning = false
+  let index = 0
+
+  setInterval(async () => {
+
+    if (loopRunning) return
+    loopRunning = true
+
+    try {
+      const targets = cameras.filter(c =>
+        c.people_count_enabled && c.rtsp_url
+      )
+
+      console.log("🎯 COUNT TARGETS =", targets.map(c => c.id), "count", targets.length)
+
+      if (targets.length === 0) {
+        console.log("⚠ No enabled cameras or missing RTSP URL")
+        loopRunning = false
+        return
+      }
+
+      // 👇 1台ずつ順番に処理
+      const cam = targets[index % targets.length]
+      index++
+
+      console.log("🎯 COUNT TARGET =", cam.id)
+
+      await runOneCamera(cam)
+
+    } catch (e) {
+      console.log("peopleCount error", e)
+    }
+
+    loopRunning = false
+
+  }, 12000)
+
+
+/*
+function startYoloCount(cameras) {
+  console.log("🔥 startYoloCount")
+  console.log("cameras =", cameras)
+
+  let loopRunning = false
+
+  setInterval(async () => {
+
+    if (loopRunning) return
+    loopRunning = true
+
+    try {
+      for (const cam of cameras) {
+        if (!cam.people_count_enabled) continue
+        await runOneCamera(cam)
+      }
+    } catch (e) {
+      console.log("peopleCount error", e)
+    }
+
+    loopRunning = false
+
+  }, 3000)
+*/
+  // DB保存
+  /*
+  setInterval(() => {
+
+    const now = Date.now()
+
+    for (const camId in global.peopleCounts) {
+
+      const count = global.peopleCounts[camId]
+
+      db.run(`
+        INSERT INTO people_logs (camera_id, count, ts)
+        VALUES (?, ?, ?)
+      `, [camId, count, now])
+
+    }
+
+  }, 60000)
+*/
+}
+
+module.exports = {
+  getCounts,
+  startYoloCount
+}

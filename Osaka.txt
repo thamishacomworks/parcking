@@ -1,0 +1,64 @@
+Osaka 
+
+
+DATABASE_URL=sqlite3 /home/comworks/guruguru/data/kurukuru.db
+
+
+export PATH="/usr/bin:/usr/local/bin:$PATH"
+export DISPLAY=:0
+export XAUTHORITY=$HOME/.Xauthority
+export ELECTRON_DISABLE_SANDBOX=1
+cd ~/guruguru/apps/desktop
+corepack pnpm devTerminal 2 — Desktop:
+
+export PATH="/usr/bin:/usr/local/bin:$PATH"
+export ELECTRON_DISABLE_SANDBOX=1
+cd /home/comworks/guruguru/apps/desktop
+corepack pnpm dev
+
+
+
+cd ~/guruguru
+corepack pnpm --filter @kurukuru-monitor/desktop dev
+
+
+
+installe the python
+
+/home/comworks/guruguru/.venv/bin/python -m pip install opencv-python ultralytics requests
+
+
+
+
+
+
+
+
+useStableCount.ts
+
+
+useEffect(() => {
+    if (serverStableCount !== undefined) {
+      return;
+    }
+
+    const result = trackerRef.current!.sample(currentCount, sampleToken, windowSize);
+    setLocalStableCount((current) => (current === result.stable ? current : result.stable));
+  }, [currentCount, sampleToken, windowSize, serverStableCount]);
+
+  return serverStableCount ?? localStableCount;
+}
+
+
+
+
+
+usestableCount
+
+
+
+
+
+  <p className="truncate text-[12px] text-sky-700" title={objectIdsLabel ?? undefined}>
+          Object ID: {objectIdsLabel ?? '-'}
+        </p>

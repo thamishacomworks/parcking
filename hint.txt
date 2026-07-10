@@ -1,0 +1,26 @@
+🌐 Global Network Speaker Setup
+Central server .env file එකේ set කරන්න:
+PUBLIC_SERVER_URL=your.domain.com:8080
+Remote site එකේ agent run කරන්න:
+npm run agent -- --server http://your.domain.com:8080 --id site-tokyo
+Speaker add/update කරද්දී:
+Type = Remote (Agent), Agent ID = site-tokyo, IP = remote site එකේ speaker local IP (උදා: 192.168.1.174)
+Online agents: none (agent remote site එකේ run කරලා තියෙනවාද බලන්න)
+
+-------------text to speech api eka----------------
+
+AIzaSyAGLi54ZtXrYST5fgEzEo10K3Dhezw4STE
+
+----------------cloud translate-----------
+
+AIzaSyBtauB0ar7A0jJPJLNbG-J7C8PB28v5lvo
+
+
+
+こちらは〇〇市です。
+
+大雨警報が発表されています。
+
+低い土地や川の近くには近づかないでください。
+
+今後の気象情報に注意してください。

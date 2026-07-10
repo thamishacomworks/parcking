@@ -1,0 +1,221 @@
+Broadcast page ----- Mp3 upload button not working**
+
+
+ **webapi.js**
+
+const upload = multer({ dest: "uploads/" })// add the handler
+
+
+BroadcastCenter.vue
+
+
+
+// 音声ファイルのアップロード
+
+async function uploadVoice(){
+
+if(!uploadFile.value){
+
+alert("MP3を選択してください")
+
+return
+
+}
+
+
+
+const file = uploadFile.value
+
+uploadBusy.value = true
+
+
+
+try{
+let result = {}
+
+
+
+if(window.autoview?.uploadVoice \&\& file.size < 8 \* 1024 \* 1024){
+
+const dataUrl = await new Promise((resolve, reject) => {
+
+const reader = new FileReader()
+
+reader.onload = () => resolve(reader.result)
+
+reader.onerror = () => reject(reader.error || new Error("read failed"))
+
+reader.readAsDataURL(file)
+
+})
+
+result = await window.autoview.uploadVoice({
+
+filename: file.name,
+
+data: dataUrl
+
+})
+
+}else{
+
+const form = new FormData()
+
+form.append("file", file, file.name)
+
+
+
+const r = await fetch(`${apiBase()}/api/voice/upload`, {
+
+method:"POST",
+
+body: form
+
+})
+
+
+
+   const text = await r.text()
+
+console.log("🎙️ upload response", text)
+
+
+
+try { result = JSON.parse(text) } catch {}
+
+
+
+if(!r.ok || result.ok === false){
+
+const looksHtml = text.trim().startsWith("<!")
+
+throw new Error(
+
+result.error ||
+
+(looksHtml ? "API not found — restart Electron app" : text) ||
+
+`HTTP ${r.status}`
+
+       )
+}
+
+  }
+
+
+
+await loadVoices()
+
+if(result.filename){
+
+selectedClip.value = result.filename
+}
+
+uploadFile.value = null
+if(voiceFileInput.value){
+
+voiceFileInput.value.value = ""
+}
+
+alert(`アップロード完了: ${result.filename || file.name}`)//add this
+
+
+}catch(e){
+
+console.error("uploadVoice error", e)
+
+alert("アップロード失敗: " + (e.message || e))
+
+}finally{
+
+uploadBusy.value = false
+
+}
+
+}
+
+
+
+
+
+
+
+--------schedule annoncement eka hari time ekata wada kare na------------------
+terminal cmd = sudo timedatectl set-ntp on
+
+webapi.js file>>>>>>>>>>>>
+setInterval(runBroadcastScheduleCheck, 1000) //30000 tibbe eka 1000 karanna
+
+
+
+------------------------更新　ボタンの　バッグ--------------------------------
+
+>>>>>>>>>>>>>>>>>>>>>>>>>>>>BroadcastCenter,vue>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+
+async function updateScheduleRow(s){
+
+  const runAt = new Date(s.editAt).getTime()
+
+  if(!Number.isFinite(runAt)){
+    alert("日時が不正です")
+    return
+  }
+
+  const payload = {
+    id: s.id,
+    title: s.title || "スケジュール放送",
+    run_at: runAt,
+    file_path: s.file_path,
+    speaker_ids: Array.isArray(s.speaker_ids)
+      ? s.speaker_ids.map(Number)
+      : [],
+    enabled: Number(s.enabled) === 1 ? 1 : 0,
+    executed: resolveScheduleExecuted(s.executed, runAt)   //add
+  }
+
+  console.log("✏️ UPDATE ROW", payload)
+
+  const r = await fetch("/api/broadcast/schedules/update", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json" },
+    body:JSON.stringify(payload)
+  })
+
+  const text = await r.text()
+  console.log("✏️ UPDATE RESPONSE", text)
+
+  await loadSchedules()
+}
+
+
+
+
+function resolveScheduleExecuted(executed, runAt){
+  const wasExecuted = Number(executed) === 1
+  if(!wasExecuted) return 0                  //edit
+  if(runAt > Date.now()) return 0
+  return 1
+}
+
+
+----------------------Bugs-05------------------
+>>>>>>>>>>>>>>>>>>>rtpBroadcast.js>>>>>>>>>>>>>>>>>>>>>>>>>..
+
+const { spawn } = require("child_process")  //add this
+
+
+
+
+function rtpBroadcast({ ip, file_path, port = 5004, volume = 100, key }){
+
+  return new Promise((resolve)=>{
+
+    if(!ip) return resolve({ ok:false, error:"ip missing" })
+    if(!file_path) return resolve({ ok:false, error:"file_path missing" })
+    if(!fs.existsSync(file_path)){
+      return resolve({ ok:false, error:"file not found" })
+    }
+
+
+
+

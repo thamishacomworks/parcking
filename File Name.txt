@@ -1,0 +1,56 @@
+File Name
+server/routes/webApiServer
+👉 webApiServer.js
+POST /api/cameras/PUT   ✅
+await dbRun(`
+  UPDATE cameras SET
+    name=?, rtsp_url=?, address=?, lat=?, lng=?,
+    enabled=?, people_count_enabled=?, people_count_type=?
+  WHERE id=?
+`, [
+  data.name,
+  data.rtsp_url,
+  data.address,
+  data.lat,
+  data.lng,
+ data.enabled ? 1 : 0,            // ✅ FIXED     
+  data.people_count_enabled ? 1 : 0,  // ✅ FIXED
+  data.people_count_type || "aoa",
+  data.id   // ✅ FIXED
+])
+
+POST /api/cameras/update   ✅
+await dbRun(`
+  UPDATE cameras SET
+    name=?,
+    rtsp_url=?,
+    address=?,
+    lat=?,
+    lng=?,
+    enabled=?,                     // ✅ ADD
+    people_count_enabled=?,
+    people_count_type=?
+  WHERE id=?
+`,[
+  data.name,
+  data.rtsp_url,
+  data.address,
+  data.lat,
+  data.lng,
+  data.enabled ? 1 : 0,           // ✅ ADD THIS
+  data.people_count_enabled ? 1 : 0,
+  data.people_count_type || "ai",
+  data.id
+])
+
+
+
+👉 file:
+
+uiapp/src/views/CameraSettingsView.vue
+
+await fetch(`/api/cameras/${cam.id}`, {
+  method:"PUT",
+  headers:{ "Content-Type":"application/json" },
+  body: JSON.stringify(payload)
+})

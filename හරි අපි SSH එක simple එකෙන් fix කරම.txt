@@ -1,0 +1,41 @@
+හරි අපි SSH එක simple එකෙන් fix කරමු.
+ඔයාට මේ steps PC එකේ (192.168.1.212) run කරන්න 👇
+
+Step 1 — SSH install කරන්න (PC එකේ)
+
+PC එකේ terminal open කරලා:
+
+sudo apt update
+sudo apt install openssh-server -y
+Step 2 — SSH start කරන්න
+sudo systemctl enable ssh
+sudo systemctl start ssh
+Step 3 — SSH running ද බලන්න
+sudo systemctl status ssh
+
+මෙහෙම තියෙන්න ඕන:
+
+active (running)
+Step 4 — username check කරන්න
+whoami
+
+Example:
+
+comworks
+Step 5 — Laptop එකෙන් connect වෙන්න
+
+Laptop එකේ run කරන්න:
+
+ssh comworks@192.168.1.212
+තවමත් error එනවා නම්
+
+මේ 3 commands PC එකේ run කරන්න:
+
+sudo ufw allow ssh
+sudo systemctl restart ssh
+hostname -I
+
+එතනින් පස්සේ
+Laptop එකෙන් again try කරන්න
+
+ssh comworks@192.168.1.212

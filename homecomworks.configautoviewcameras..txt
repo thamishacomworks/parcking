@@ -1,0 +1,28 @@
+/home/comworks/.config/autoview/cameras.db
+  
+
+
+
+sqlite3 /home/comworks/.config/new/app.db
+
+
+
+
+
+conceptImages: {  concept3: c3, concept4: c4 ,concept5: c5},
+
+
+
+ <div class="concept-card" @click="goToConcept('concept3')">
+           <img :src="conceptImages.concept3" class="concept-img" />
+          <h3>Concept 3</h3>
+         
+        </div>
+
+
+qnur saij ihia boqu
+
+
+ console.log(`➡️ IN Match: ${cam.name}`);
+
+console.log(`✅ VEHICLE දත්ත ලිව්වා: ${cam.name} -> ${vehicles}`);

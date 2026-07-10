@@ -1,0 +1,155 @@
+src/views/DashboardView.vue
+
+
+const selectedCam = ref(null)
+const liveUrl = ref("")
+const apiBase = window.autoview?.apiUrl || ""
+let timer = null
+
+const apiUrl =
+ window.autoview?.apiUrl ||
+ ""
+
+
+
+async function show(cam){
+
+  console.log("🎥 START LIVE:", cam.id)
+
+  selectedCam.value = cam
+
+  // stop old timer
+  if(timer){
+    clearInterval(timer)
+    timer = null
+  }
+
+  // clear image (optional)
+  liveUrl.value = ""
+
+  // 👉 ONLY USE ELECTRON PIPELINE
+  if(window.autoview){
+
+    await window.autoview.showCamera(cam.id)
+
+  }else{
+
+    await fetch(apiUrl + `/api/camera/${cam.id}`)
+
+    // Start live video polling for browser
+    liveUrl.value = apiBase + `/api/live/jpeg?cam=${cam.id}&t=` + Date.now()
+    timer = setInterval(()=>{
+      liveUrl.value = apiBase + `/api/live/jpeg?cam=${cam.id}&t=` + Date.now()
+    }, 1000)
+
+  }
+}
+
+
+<template>
+
+<div class="right">
+
+    <EventPanel />
+
+    <img
+      v-if="selectedCam"
+      :src="liveUrl"
+      style="width:100%; margin-top:20px;"
+    />
+
+</div>
+
+
+
+server/routes /main.js
+
+ipcMain.handle("show-camera", async (e, id) => {
+  const cam = await dbGet(`SELECT * FROM cameras WHERE id=?`, [id])
+  if(cam){
+    startPipeline([{
+      ...cam,           //change
+      enabled: 1
+    }], 1)
+  }
+  return { ok: true }
+})
+
+
+
+server/routes/WebApiServer.js
+
+ if(req.url.startsWith("/api/camera/")){
+
+      const id = Number(req.url.split("/").pop())
+
+      const cam = await dbGet(`
+        SELECT * FROM cameras WHERE id=?
+      `,[id])
+
+      if(cam){
+
+        startPipeline([{
+          ...cam,
+          enabled: 1
+        }],1)
+
+      }
+
+      res.end("OK")
+      return
+    }
+    
+    // camera update
+
+    if(req.url.startsWith("/api/cameras/update") && req.method === "POST"){
+
+      let body = ""
+
+      req.on("data", chunk => body += chunk)
+
+      req.on("end", async ()=>{
+
+        try{
+
+          const data = JSON.parse(body)
+
+          await dbRun(`
+            UPDATE cameras SET
+              name=?,
+              rtsp_url=?,
+              address=?,
+              lat=?,
+              lng=?,
+              enabled=?,    
+              people_count_enabled=?,
+              people_count_type=?
+            WHERE id=?
+          `,[
+            data.name,
+            data.rtsp_url,
+            data.address,
+            data.lat,
+            data.lng,
+            data.enabled ? 1 : 0,
+            data.people_count_enabled ? 1 : 0,
+            data.people_count_type || "ai",
+            data.id
+          ])
+
+          res.writeHead(200, { "Content-Type":"application/json" })
+          res.end(JSON.stringify({ ok:true }))
+
+        }catch(e){
+          console.error(e)
+          res.writeHead(500)
+          res.end(JSON.stringify({ ok:false }))
+        }
+
+      })
+
+      return
+    }
+
+
+
